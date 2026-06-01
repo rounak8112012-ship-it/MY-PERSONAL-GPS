@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>SurveyorGPS Pro | Mobile Surveyor</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root {
+  --bg-dark: #0f172a;
+  --surface-dark: #1e293b;
+  --surface-light: #334155;
+  --accent-primary: #ef4444;
+  --accent-secondary: #3b82f6;
+  --accent-success: #10b981;
+  --accent-gold: #f59e0b;
+  --text-light: #f8fafc;
+  --text-dim: #94a3b8;
+  --border-dim: #334155;
+  --shadow-lg: 0 10px 25px -5px rgba(0,0,0,0.3);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+  background: var(--bg-dark);
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--text-light);
+  position: fixed;
+  width: 100%;
+  top: 0;
+  left: 0;
+}
+
+#map {
+  flex: 1;
+  z-index: 1;
+  cursor: crosshair;
+  background: #cbd5e1;
+  width: 100%;
+}
+
+/* Top Bar - Mobile Optimized */
+.top-bar {
+  background: rgba(30, 41, 59, 0.95);
+  backdrop-filter: blur(12px);
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--border-dim);
+  z-index: 1000;
+  flex-wrap: nowrap;
+  position: relative;
+}
+
+.logo {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: -0.5px;
+  background: linear-gradient(135deg, #fff, #ef4444);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  white-space: nowrap;
+}
+
+.gps-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(15,23,42,0.7);
+  padding: 4px 10px;
+  border-radius: 40px;
+  font-size: 0.65rem;
+  white-space: nowrap;
+}
+
+.gps-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #64748b;
+  transition: all 0.2s;
+}
+
+.gps-dot.active {
+  background: var(--accent-success);
+  box-shadow: 0 0 6px #10b981;
+  animation: pulse-gps 1.5s infinite;
+}
+
+@keyframes pulse-gps {
+  0% { opacity: 0.4; transform: scale(0.8);}
+  100% { opacity: 1; transform: scale(1.2);}
+}
+
+.coords-panel {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.6rem;
+  background: rgba(0,0,0,0.5);
+  padding: 4px 8px;
+  border-radius: 20px;
+  letter-spacing: 0.3px;
+  margin-left: auto;
+  white-space: nowrap;
+  overflow-x: auto;
+  max-width: 40vw;
+}
+
+/* Bottom Toolbar - Mobile Friendly Scroll */
+.toolbar {
+  background: rgba(30, 41, 59, 0.96);
+  backdrop-filter: blur(12px);
+  padding: 8px 12px;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  z-index: 1000;
+  border-top: 1px solid var(--border-dim);
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+.tbtn {
+  background: rgba(255,255,255,0.08);
+  border: 1px solid var(--border-dim);
+  border-radius: 40px;
+  color: var(--text-light);
+  padding: 8px 14px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+
+.tbtn:active {
+  transform: scale(0.96);
+  background: var(--surface-light);
+}
+
+.tbtn.active {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: white;
+}
+
+.tbtn.recording {
+  background: #dc2626;
+  animation: pulse-rec 1.2s infinite;
+}
+
+@keyframes pulse-rec {
+  0% { opacity: 0.9; box-shadow: 0 0 0 0 #ef4444; }
+  70% { box-shadow: 0 0 0 6px transparent; }
+  100% { opacity: 1; }
+}
+
+.tbtn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Panels - Mobile First (full width or bottom sheet style) */
+.panel {
+  position: fixed;
+  z-index: 2000;
+  background: rgba(30, 41, 59, 0.98);
+  backdrop-filter: blur(20px);
+  border-radius: 24px 24px 0 0;
+  border-top: 1px solid rgba(255,255,255,0.1);
+  box-shadow: 0 -5px 25px rgba(0,0,0,0.5);
+  display: none;
+  max-height: 75dvh;
+  overflow-y: auto;
+  width: 100%;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  transition: transform 0.3s ease;
+}
+
+.panel.show {
+  display: block;
+  animation: slideUp 0.25s ease;
+}
+
+@keyframes slideUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+.panel-header {
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--border-dim);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+  background: rgba(30,41,59,0.98);
+  backdrop-filter: blur(12px);
+  z-index: 10;
+}
+
+.panel-header h3 {
+  font-size: 1.1rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.close-btn {
+  background: rgba(255,255,255,0.1);
+  border: none;
+  color: var(--text-dim);
+  font-size: 22px;
+  cursor: pointer;
+  padding: 8px 12px;
+  border-radius: 30px;
+  line-height: 1;
+  touch-action: manipulation;
+}
+
+.panel-body {
+  padding: 20px;
+  padding-bottom: calc(20px + var(--safe-bottom));
+}
+
+label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-dim);
+  display: block;
+  margin-top: 14px;
+  margin-bottom: 6px;
+}
+
+input, textarea, select {
+  width: 100%;
+  padding: 12px 14px;
+  background: #0f172a;
+  border: 1px solid var(--border-dim);
+  border-radius: 14px;
+  color: white;
+  font-size: 0.9rem;
+  outline: none;
+  font-family: 'Inter', sans-serif;
+}
+
+input:focus, textarea:focus {
+  border-color: var(--accent-secondary);
+}
+
+.btn-row {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.btn {
+  padding: 12px;
+  border-radius: 40px;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  flex: 1;
+  font-size: 0.9rem;
+  text-align: center;
+  touch-action: manipulation;
+  transition: opacity 0.1s;
+}
+
+.btn:active {
+  opacity: 0.8;
+  transform: scale(0.98);
+}
+
+.btn-primary {
+  background: var(--accent-primary);
+  color: white;
+}
+
+.btn-secondary {
+  background: var(--surface-light);
+  color: white;
+}
+
+.wp-item {
+  background: #0f172a;
+  border-radius: 16px;
+  padding: 14px;
+  margin-bottom: 12px;
+  cursor: pointer;
+  border-left: 3px solid var(--accent-primary);
+  transition: background 0.1s;
+  touch-action: manipulation;
+}
+
+.wp-item:active {
+  background: #1e293b;
+}
+
+.wp-item h4 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.wp-del {
+  float: right;
+  background: rgba(239,68,68,0.2);
+  border: none;
+  color: #ef4444;
+  font-size: 18px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 30px;
+  font-weight: bold;
+}
+
+#photo-preview {
+  width: 100%;
+  border-radius: 16px;
+  margin-top: 8px;
+  display: none;
+  max-height: 160px;
+  object-fit: cover;
+}
+
+.photo-btn {
+  background: #0f172a;
+  padding: 8px 14px;
+  border-radius: 40px;
+  font-size: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  width: fit-content;
+}
+
+#track-info {
+  position: absolute;
+  bottom: 85px;
+  left: 12px;
+  right: 12px;
+  background: rgba(15,23,42,0.95);
+  backdrop-filter: blur(12px);
+  border-radius: 20px;
+  padding: 12px 16px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  z-index: 1500;
+  display: none;
+  border-left: 3px solid #ef4444;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+}
+
+#track-info b {
+  color: #ef4444;
+  font-size: 0.75rem;
+}
+
+.toast {
+  position: fixed;
+  bottom: 90px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1e293b;
+  color: white;
+  padding: 10px 20px;
+  border-radius: 40px;
+  font-size: 0.8rem;
+  z-index: 9999;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+  white-space: nowrap;
+  font-weight: 500;
+  max-width: 90vw;
+  white-space: normal;
+  text-align: center;
+}
+
+.leaflet-popup-content-wrapper {
+  background: #1e293b;
+  color: white;
+  border-radius: 16px;
+  border: 1px solid #334155;
+}
+
+.leaflet-popup-tip {
+  background: #1e293b;
+}
+
+/* Custom markers for mobile */
+.wp-marker-custom {
+  background: #ef4444;
+  border: 2px solid white;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  font-family: monospace;
+  box-shadow: 0 2px 8px black;
+  font-size: 14px;
+}
+
+.pos-marker-custom {
+  background: #3b82f6;
+  border: 2px solid white;
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  box-shadow: 0 0 0 2px rgba(59,130,246,0.5);
+}
+
+/* Permission Overlay Mobile */
+#permission-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0,0,0,0.96);
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px;
+  text-align: center;
+}
+
+.permission-card {
+  background: var(--surface-dark);
+  border-radius: 32px;
+  padding: 32px 24px;
+  max-width: 300px;
+  width: 85%;
+  border: 1px solid var(--border-dim);
+}
+
+.permission-card h2 {
+  margin-bottom: 16px;
+  font-size: 1.4rem;
+}
+
+.permission-card button {
+  background: var(--accent-primary);
+  border: none;
+  padding: 14px 24px;
+  border-radius: 40px;
+  color: white;
+  font-weight: bold;
+  margin-top: 20px;
+  cursor: pointer;
+  width: 100%;
+  font-size: 1rem;
+}
+
+/* Footer */
+.footer {
+  background: rgba(30, 41, 59, 0.95);
+  backdrop-filter: blur(8px);
+  padding: 10px 12px;
+  text-align: center;
+  font-size: 0.6rem;
+  color: var(--text-dim);
+  border-top: 1px solid var(--border-dim);
+  z-index: 1000;
+  font-family: 'Inter', sans-serif;
+  letter-spacing: 0.2px;
+}
+
+.footer .credits {
+  margin-top: 4px;
+  font-size: 0.55rem;
+  opacity: 0.7;
+}
+
+/* Route panel inline adjustments */
+#routeStartInput, #routeEndInput {
+  font-size: 0.85rem;
+}
+
+/* Scrollbar styling for panels */
+.panel::-webkit-scrollbar {
+  width: 4px;
+}
+
+/* Adjust list panel for mobile */
+#wpListPanel {
+  top: auto;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  border-radius: 24px 24px 0 0;
+  max-height: 70dvh;
+}
+
+/* Responsive touch improvements */
+button, .tbtn, .wp-item, .close-btn {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+@media (min-width: 768px) {
+  .panel {
+    width: 400px;
+    left: auto;
+    right: 12px;
+    bottom: auto;
+    top: 80px;
+    border-radius: 24px;
+    max-height: 80vh;
+  }
+  #wpListPanel {
+    width: 360px;
+    left: auto;
+    right: 12px;
+    bottom: auto;
+    top: 80px;
+    border-radius: 24px;
+  }
+  #track-info {
+    bottom: 95px;
+    left: 12px;
+    right: auto;
+    min-width: 220px;
+  }
+  .toast {
+    bottom: 100px;
+  }
+}
+</style>
+</head>
+<body>
+
+<div id="permission-overlay" style="display: none;">
+  <div class="permission-card">
+    <h2>📍 Location Required</h2>
+    <p>This surveyor tool needs your GPS location to record waypoints and tracks.</p>
+    <button id="enable-gps-btn">Enable GPS</button>
+    <button id="use-fallback-btn" style="background:#334155; margin-top:12px;">Use Demo Mode</button>
+  </div>
+</div>
+
+<div class="top-bar">
+  <div class="logo">🛰️ SURVEYOR<span style="color:#ef4444;">GPS</span></div>
+  <div class="gps-status">
+    <div class="gps-dot" id="gpsDot"></div>
+    <span id="gpsAccuracy">-- m</span>
+  </div>
+  <div class="coords-panel" id="liveCoords">---°N ---°E</div>
+</div>
+
+<div id="map"></div>
+
+<div class="toolbar">
+  <button class="tbtn" id="addWpBtn">📍 Add WP</button>
+  <button class="tbtn" id="listWpBtn">📋 List</button>
+  <button class="tbtn" id="trackBtn">⚫ Record</button>
+  <button class="tbtn" id="routeBtn">🗺️ Route</button>
+  <button class="tbtn" id="exportBtn">📎 Export</button>
+</div>
+
+<!-- Add Waypoint Panel (Bottom Sheet) -->
+<div class="panel" id="wpPanel">
+  <div class="panel-header"><h3>📍 New Waypoint</h3><button class="close-btn" id="closeWpPanel">✕</button></div>
+  <div class="panel-body">
+    <label>Name *</label>
+    <input type="text" id="wpName" placeholder="e.g. Control Point">
+    <label>Description</label>
+    <textarea id="wpDesc" rows="2" placeholder="Field notes..."></textarea>
+    <label>Coordinates</label>
+    <input type="text" id="wpCoords" readonly>
+    <div style="margin-top:12px">
+      <label class="photo-btn" for="wpPhotoInput">📷 Attach Image</label>
+      <input type="file" id="wpPhotoInput" accept="image/*" style="display:none">
+      <img id="photoPreview" style="width:100%; margin-top:8px; border-radius:16px; display:none">
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-secondary" id="cancelWpBtn">Cancel</button>
+      <button class="btn btn-primary" id="saveWpBtn">Save Point</button>
+    </div>
+  </div>
+</div>
+
+<!-- Waypoints List Panel (Bottom Sheet) -->
+<div class="panel" id="wpListPanel">
+  <div class="panel-header"><h3>📋 Saved Waypoints</h3><button class="close-btn" id="closeListPanel">✕</button></div>
+  <div class="panel-body" id="waypointsListContainer">
+    <div style="text-align:center; color:#94a3b8;">No waypoints yet</div>
+  </div>
+</div>
+
+<!-- Route Panel -->
+<div class="panel" id="routePanel">
+  <div class="panel-header"><h3>🗺️ Plan Route</h3><button class="close-btn" id="closeRoutePanelBtn">✕</button></div>
+  <div class="panel-body">
+    <label>Start Point</label>
+    <div style="display:flex; gap:8px;">
+      <input type="text" id="routeStartInput" placeholder="Address or tap map">
+      <button class="btn-secondary" id="pickStartBtn" style="padding:10px 14px; white-space:nowrap;">📍 Pick</button>
+    </div>
+    <label style="margin-top:12px">Destination</label>
+    <div style="display:flex; gap:8px;">
+      <input type="text" id="routeEndInput" placeholder="Address or tap map">
+      <button class="btn-secondary" id="pickEndBtn" style="padding:10px 14px;">📍 Pick</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-secondary" id="cancelRouteBtn">Cancel</button>
+      <button class="btn btn-primary" id="calcRouteBtn">Get Route</button>
+    </div>
+    <div id="routeDetails" style="margin-top:12px; font-size:0.75rem; color:#cbd5e1; display:none;"></div>
+    <button id="clearRouteBtn" style="margin-top:12px; width:100%; background:#334155; border:none; border-radius:40px; padding:10px; color:white; display:none;">Clear Route</button>
+  </div>
+</div>
+
+<!-- Export Panel -->
+<div class="panel" id="exportPanel">
+  <div class="panel-header"><h3>📎 Export KML</h3><button class="close-btn" id="closeExportBtn">✕</button></div>
+  <div class="panel-body">
+    <label>Surveyor Name</label>
+    <input type="text" id="surveyorName" placeholder="Full name">
+    <div style="margin:12px 0">
+      <label style="display:flex; gap:10px; align-items:center;"><input type="checkbox" id="exportWpCheck" checked> Waypoints (<span id="wpCountStat">0</span>)</label>
+      <label style="display:flex; gap:10px; align-items:center; margin-top:10px;"><input type="checkbox" id="exportTrackCheck" checked> Track Logs (<span id="trackCountStat">0</span>)</label>
+    </div>
+    <button class="btn btn-primary" id="doExportBtn">Download KML</button>
+  </div>
+</div>
+
+<div id="trackInfo">
+  <b>🔴 RECORDING</b><br>
+  Duration: <span id="trackDuration">00:00</span><br>
+  Distance: <span id="trackDistance">0 m</span><br>
+  Points: <span id="trackPoints">0</span>
+</div>
+
+<div class="toast" id="toastMsg"></div>
+
+<div class="footer">
+  Prepared by 2nd Semester students, 2026, Dept of ESRS, JIS University under guidance of Dr. Ratnadeep Ray, Asst Prof, Dept. of ESRS, JIS University
+  <div class="credits">📍 GPS Surveyor | Real-time Mobile Tool</div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// MOBILE-FRIENDLY SURVEYOR GPS APP
+let map, currentPosition = { lat: 28.6139, lng: 77.2090 }, accuracy = 20;
+let posMarker, accCircle, waypoints = [], isAddingWaypoint = false, pendingWpLatLng = null;
+let selectedPhotoBase64 = null, gpsActive = false;
+let isRecording = false, currentTrackPoints = [], trackPolyline = null, trackStartTime = null, trackTimer = null, trackTotalDistance = 0, lastTrackPoint = null, savedTracks = [];
+let routePolyline = null, routeMarkers = [], pickingMode = null, startCoord = null, endCoord = null;
+let watchId = null;
+
+// Helper
+function toast(msg, time=2000) { const el = document.getElementById('toastMsg'); el.innerText = msg; el.style.opacity = '1'; setTimeout(() => el.style.opacity = '0', time); }
+function escapeHtml(s) { if(!s) return ''; return s.replace(/[&<>]/g, function(m){ if(m==='&') return '&amp;'; if(m==='<') return '&lt;'; if(m==='>') return '&gt;'; return m;}); }
+function formatDistance(m) { return m < 1000 ? `${Math.round(m)} m` : `${(m/1000).toFixed(2)} km`; }
+function haversine(lat1, lon1, lat2, lon2) { const R = 6371000; const dLat = (lat2-lat1)*Math.PI/180; const dLon = (lon2-lon1)*Math.PI/180; const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2; return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)); }
+
+function initMap(lat, lng) {
+  if(map) return;
+  map = L.map('map').setView([lat, lng], 16);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OSM', maxZoom: 19 }).addTo(map);
+  const posIcon = L.divIcon({ html: '<div class="pos-marker-custom"></div>', iconSize: [22,22], iconAnchor: [11,11] });
+  posMarker = L.marker([lat, lng], { icon: posIcon, zIndexOffset: 1000 }).addTo(map);
+  accCircle = L.circle([lat, lng], { radius: accuracy, color: '#3b82f6', weight: 1, fillColor: '#3b82f6', fillOpacity: 0.1 }).addTo(map);
+  map.on('click', (e) => {
+    if(pickingMode) handlePickLocation(e.latlng);
+    else if(isAddingWaypoint) { pendingWpLatLng = e.latlng; document.getElementById('wpCoords').value = `${e.latlng.lat.toFixed(6)}, ${e.latlng.lng.toFixed(6)}`; document.getElementById('wpPanel').classList.add('show'); isAddingWaypoint = false; document.getElementById('addWpBtn').classList.remove('active'); }
+  });
+}
+
+function startGPS() {
+  if(watchId) navigator.geolocation.clearWatch(watchId);
+  watchId = navigator.geolocation.watchPosition(
+    (pos) => {
+      gpsActive = true;
+      const { latitude, longitude, accuracy: acc } = pos.coords;
+      currentPosition = { lat: latitude, lng: longitude }; accuracy = Math.max(acc, 10);
+      document.getElementById('gpsDot').classList.add('active');
+      document.getElementById('gpsAccuracy').innerHTML = `±${Math.round(accuracy)}m`;
+      document.getElementById('liveCoords').innerHTML = `${latitude.toFixed(5)}°N ${longitude.toFixed(5)}°E`;
+      if(!map) initMap(latitude, longitude);
+      else { posMarker.setLatLng([latitude, longitude]); accCircle.setLatLng([latitude, longitude]).setRadius(accuracy); if(!map._moving) map.setView([latitude, longitude], map.getZoom()); }
+      if(isRecording) addTrackPoint(latitude, longitude);
+      const overlay = document.getElementById('permission-overlay'); if(overlay.style.display === 'flex') overlay.style.display = 'none';
+      toast("GPS locked", 1000);
+    },
+    (err) => { console.error(err); document.getElementById('gpsAccuracy').innerHTML = "GPS error"; if(!gpsActive) startDemoMode(); },
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 12000 }
+  );
+}
+
+function startDemoMode() {
+  toast("Demo mode: simulated location", 3000);
+  let demoLat = 40.7812, demoLng = -73.9665;
+  currentPosition = { lat: demoLat, lng: demoLng };
+  if(!map) initMap(demoLat, demoLng);
+  else { posMarker.setLatLng([demoLat, demoLng]); accCircle.setLatLng([demoLat, demoLng]).setRadius(15); }
+  document.getElementById('gpsDot').classList.add('active');
+  document.getElementById('gpsAccuracy').innerHTML = "±15m (demo)";
+  document.getElementById('liveCoords').innerHTML = `${demoLat.toFixed(5)}°N ${demoLng.toFixed(5)}°E`;
+  gpsActive = true;
+  setInterval(() => { if(gpsActive && isRecording) { let newLat = demoLat + Math.sin(Date.now()/5000)*0.0003, newLng = demoLng + Math.cos(Date.now()/4000)*0.0003; demoLat=newLat; demoLng=newLng; currentPosition={lat:demoLat,lng:demoLng}; posMarker.setLatLng([demoLat,demoLng]); document.getElementById('liveCoords').innerHTML = `${demoLat.toFixed(5)}°N ${demoLng.toFixed(5)}°E`; if(isRecording) addTrackPoint(demoLat, demoLng); } }, 2000);
+}
+
+function requestLocation() { if(!navigator.geolocation) { toast("Geolocation not supported"); showPermissionOverlay(true); } else startGPS(); }
+function showPermissionOverlay(show) { document.getElementById('permission-overlay').style.display = show ? 'flex' : 'none'; }
+
+// Track functions
+function addTrackPoint(lat, lng) {
+  if(lastTrackPoint) { const dist = haversine(lastTrackPoint[0], lastTrackPoint[1], lat, lng); if(dist > 1.5) trackTotalDistance += dist; }
+  currentTrackPoints.push([lat, lng]); lastTrackPoint = [lat, lng];
+  if(trackPolyline) trackPolyline.addLatLng([lat, lng]);
+  document.getElementById('trackPoints').innerText = currentTrackPoints.length;
+  document.getElementById('trackDistance').innerHTML = formatDistance(trackTotalDistance);
+}
+function startRecording() { if(!gpsActive) { toast("Waiting for GPS...",1500); return; } isRecording=true; currentTrackPoints=[]; trackTotalDistance=0; lastTrackPoint=null; trackStartTime=Date.now(); document.getElementById('trackBtn').classList.add('recording'); document.getElementById('trackBtn').innerHTML='🔴 Stop'; document.getElementById('trackInfo').style.display='block'; trackPolyline = L.polyline([],{color:'#ef4444', weight:4}).addTo(map); trackTimer=setInterval(()=>{ if(trackStartTime){ let e=Math.floor((Date.now()-trackStartTime)/1000); document.getElementById('trackDuration').innerText=`${String(Math.floor(e/60)).padStart(2,'0')}:${String(e%60).padStart(2,'0')}`; document.getElementById('trackDistance').innerHTML=formatDistance(trackTotalDistance); } },1000); toast("Recording..."); }
+function stopRecording() { isRecording=false; clearInterval(trackTimer); document.getElementById('trackBtn').classList.remove('recording'); document.getElementById('trackBtn').innerHTML='⚫ Record'; document.getElementById('trackInfo').style.display='none'; if(currentTrackPoints.length>1){ savedTracks.push({ points:[...currentTrackPoints], distance:trackTotalDistance, duration:Date.now()-trackStartTime, timestamp:new Date().toISOString() }); updateExportStats(); toast(`Track saved: ${formatDistance(trackTotalDistance)}`); } else if(trackPolyline) map.removeLayer(trackPolyline); trackPolyline=null; currentTrackPoints=[]; }
+function toggleTracking() { if(isRecording) stopRecording(); else startRecording(); }
+
+// Waypoints
+function addWaypointMarker(wp, idx) {
+  const icon = L.divIcon({ html: `<div class="wp-marker-custom" style="background:#ef4444;">${idx}</div>`, iconSize:[32,32], iconAnchor:[16,16] });
+  const marker = L.marker([wp.lat, wp.lng], { icon }).addTo(map);
+  let popup = `<b>${escapeHtml(wp.name)}</b><br>${wp.desc?escapeHtml(wp.desc):''}<br><small>${wp.lat.toFixed(5)},${wp.lng.toFixed(5)}</small>`;
+  if(wp.photo) popup += `<br><img src="${wp.photo}" width="180" style="border-radius:8px; margin-top:5px;">`;
+  marker.bindPopup(popup); wp.marker = marker;
+}
+function refreshWaypointsList() {
+  const c = document.getElementById('waypointsListContainer');
+  if(waypoints.length===0) { c.innerHTML='<div style="text-align:center; color:#94a3b8;">No waypoints yet</div>'; return; }
+  c.innerHTML = waypoints.map((wp,idx)=>`<div class="wp-item" onclick="window.flyToWaypoint(${idx})"><button class="wp-del" onclick="event.stopPropagation(); window.deleteWaypoint(${idx})">✕</button><h4>${idx+1}. ${escapeHtml(wp.name)}</h4><p style="font-size:0.7rem;">${wp.desc||'—'}</p><small>${wp.lat.toFixed(5)}, ${wp.lng.toFixed(5)}</small></div>`).join('');
+  updateExportStats();
+}
+window.flyToWaypoint = (i) => { let w=waypoints[i]; map.flyTo([w.lat,w.lng],17); setTimeout(()=>w.marker?.openPopup(),400); };
+window.deleteWaypoint = (i) => { let w=waypoints[i]; if(w.marker) map.removeLayer(w.marker); waypoints.splice(i,1); waypoints.forEach((wp,idx)=>{ if(wp.marker) map.removeLayer(wp.marker); addWaypointMarker(wp,idx+1); }); refreshWaypointsList(); toast("Deleted"); };
+function saveWaypointFromPanel() { let name=document.getElementById('wpName').value.trim(); if(!name){ toast("Name required"); return; } if(!pendingWpLatLng){ toast("No coordinates"); return; } waypoints.push({ id:Date.now(), name, desc:document.getElementById('wpDesc').value, lat:pendingWpLatLng.lat, lng:pendingWpLatLng.lng, photo:selectedPhotoBase64||null, time:new Date().toISOString() }); addWaypointMarker(waypoints[waypoints.length-1], waypoints.length); refreshWaypointsList(); closeWpPanel(); toast(`Waypoint "${name}" added`); }
+function closeWpPanel() { document.getElementById('wpPanel').classList.remove('show'); pendingWpLatLng=null; selectedPhotoBase64=null; document.getElementById('photoPreview').style.display='none'; document.getElementById('wpName').value=''; document.getElementById('wpDesc').value=''; }
+
+// Routing helpers
+async function geocode(q) { if(!q) return null; try{ let res=await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1`); let data=await res.json(); if(data.length) return {lat:parseFloat(data[0].lat), lng:parseFloat(data[0].lon)}; }catch(e){} return null; }
+async function calculateRoute() { let start=startCoord, end=endCoord; let stxt=document.getElementById('routeStartInput').value, etxt=document.getElementById('routeEndInput').value; if(!stxt||!etxt){ toast("Provide start & destination"); return; } if(!start){ let gc=await geocode(stxt); if(!gc){ toast("Start not found"); return; } start=gc; } if(!end){ let gc=await geocode(etxt); if(!gc){ toast("Destination not found"); return; } end=gc; } let url=`https://router.project-osrm.org/route/v1/driving/${start.lng},${start.lat};${end.lng},${end.lat}?overview=full&geometries=geojson`; try{ let res=await fetch(url); let data=await res.json(); if(!data.routes?.length) throw new Error(); let coords=data.routes[0].geometry.coordinates.map(c=>[c[1],c[0]]); if(routePolyline) map.removeLayer(routePolyline); routePolyline=L.polyline(coords,{color:'#3b82f6', weight:5}).addTo(map); routeMarkers.forEach(m=>map.removeLayer(m)); let startIcon=L.divIcon({html:'<div class="route-a">A</div>',iconSize:[28,28],iconAnchor:[14,14]}); let endIcon=L.divIcon({html:'<div class="route-b">B</div>',iconSize:[28,28],iconAnchor:[14,14]}); routeMarkers=[L.marker([start.lat,start.lng],{icon:startIcon}).addTo(map), L.marker([end.lat,end.lng],{icon:endIcon}).addTo(map)]; let distKm=data.routes[0].distance/1000, durMin=Math.round(data.routes[0].duration/60); document.getElementById('routeDetails').innerHTML=`<b>Distance:</b> ${distKm.toFixed(1)} km &nbsp; <b>Time:</b> ${durMin} min`; document.getElementById('routeDetails').style.display='block'; document.getElementById('clearRouteBtn').style.display='block'; map.fitBounds(routePolyline.getBounds(),{padding:[40,40]}); toast("Route calculated"); }catch(e){ toast("Routing failed"); } }
+function clearRouteVisual() { if(routePolyline) map.removeLayer(routePolyline); routeMarkers.forEach(m=>map.removeLayer(m)); routeMarkers=[]; startCoord=null; endCoord=null; document.getElementById('routeDetails').style.display='none'; document.getElementById('clearRouteBtn').style.display='none'; document.getElementById('routeStartInput').value=''; document.getElementById('routeEndInput').value=''; }
+function handlePickLocation(latlng) { if(pickingMode==='start'){ startCoord={lat:latlng.lat,lng:latlng.lng}; document.getElementById('routeStartInput').value=`${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`; pickingMode=null; document.getElementById('pickStartBtn').innerHTML='📍 Pick'; } else if(pickingMode==='end'){ endCoord={lat:latlng.lat,lng:latlng.lng}; document.getElementById('routeEndInput').value=`${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`; pickingMode=null; document.getElementById('pickEndBtn').innerHTML='📍 Pick'; } document.getElementById('routePanel').classList.add('show'); }
+
+function updateExportStats() { document.getElementById('wpCountStat').innerText=waypoints.length; document.getElementById('trackCountStat').innerText=savedTracks.length; }
+function exportKML() { let surveyor=document.getElementById('surveyorName').value.trim()||"Surveyor"; let includeWp=document.getElementById('exportWpCheck').checked; let includeTracks=document.getElementById('exportTrackCheck').checked; let kml=`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>SurveyorGPS_${surveyor}</name>`; if(includeWp){ kml+=`<Folder><name>Waypoints</name>`; waypoints.forEach(wp=>{ kml+=`<Placemark><name>${escapeHtml(wp.name)}</name><Point><coordinates>${wp.lng},${wp.lat},0</coordinates></Point></Placemark>`; }); kml+=`</Folder>`; } if(includeTracks && savedTracks.length){ savedTracks.forEach((tr,idx)=>{ let coordStr=tr.points.map(p=>`${p[1]},${p[0]},0`).join(' '); kml+=`<Placemark><name>Track ${idx+1}</name><LineString><coordinates>${coordStr}</coordinates></LineString></Placemark>`; }); } kml+=`</Document></kml>`; let blob=new Blob([kml],{type:'application/vnd.google-earth.kml+xml'}); let a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`survey_${surveyor.replace(/\s/g,'_')}.kml`; a.click(); toast("KML exported"); }
+
+// Event bindings
+document.getElementById('addWpBtn').onclick=()=>{ isAddingWaypoint=true; document.getElementById('addWpBtn').classList.add('active'); toast("Tap map to place waypoint"); };
+document.getElementById('listWpBtn').onclick=()=>document.getElementById('wpListPanel').classList.toggle('show');
+document.getElementById('trackBtn').onclick=toggleTracking;
+document.getElementById('routeBtn').onclick=()=>document.getElementById('routePanel').classList.toggle('show');
+document.getElementById('exportBtn').onclick=()=>{ updateExportStats(); document.getElementById('exportPanel').classList.toggle('show'); };
+document.getElementById('closeWpPanel').onclick=closeWpPanel; document.getElementById('cancelWpBtn').onclick=closeWpPanel; document.getElementById('saveWpBtn').onclick=saveWaypointFromPanel;
+document.getElementById('closeListPanel').onclick=()=>document.getElementById('wpListPanel').classList.remove('show');
+document.getElementById('closeRoutePanelBtn').onclick=()=>document.getElementById('routePanel').classList.remove('show');
+document.getElementById('cancelRouteBtn').onclick=()=>document.getElementById('routePanel').classList.remove('show');
+document.getElementById('calcRouteBtn').onclick=calculateRoute; document.getElementById('clearRouteBtn').onclick=clearRouteVisual;
+document.getElementById('closeExportBtn').onclick=()=>document.getElementById('exportPanel').classList.remove('show');
+document.getElementById('doExportBtn').onclick=exportKML;
+document.getElementById('pickStartBtn').onclick=()=>{ pickingMode='start'; document.getElementById('routePanel').classList.remove('show'); toast("Tap map for start point"); document.getElementById('pickStartBtn').innerHTML='✕ Cancel'; };
+document.getElementById('pickEndBtn').onclick=()=>{ pickingMode='end'; document.getElementById('routePanel').classList.remove('show'); toast("Tap map for destination"); document.getElementById('pickEndBtn').innerHTML='✕ Cancel'; };
+document.getElementById('wpPhotoInput').onchange=(e)=>{ let f=e.target.files[0]; if(f){ let reader=new FileReader(); reader.onload=ev=>{ selectedPhotoBase64=ev.target.result; document.getElementById('photoPreview').src=selectedPhotoBase64; document.getElementById('photoPreview').style.display='block'; }; reader.readAsDataURL(f); } };
+document.getElementById('enable-gps-btn').onclick=()=>{ document.getElementById('permission-overlay').style.display='none'; startGPS(); };
+document.getElementById('use-fallback-btn').onclick=()=>{ document.getElementById('permission-overlay').style.display='none'; startDemoMode(); };
+
+requestLocation();
+</script>
+</body>
+</html>
